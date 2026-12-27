@@ -86,9 +86,11 @@ winget install Gyan.FFmpeg
 > **Windows SmartScreen** will warn about an unsigned executable. That is expected for
 > any unsigned app; choose *More info → Run anyway*, or build it yourself from source.
 >
-> **The very first launch can be slow,** and may even be killed before the window
-> settles, while Defender scans a 21 MB executable it has never seen. Start it again
-> and it comes up normally; later launches are unaffected.
+> **The first launch after downloading may not respond.** On the machine this was
+> built on, the first run of a freshly written `FREEIDM.exe` came up with a dead
+> window every time, while every later run of the same file was fine. If that happens,
+> close it and start it again. The cause is not pinned down; first-run scanning by
+> security software is the likely candidate.
 
 **Requirements:** Windows 10 or 11 (the WebView2 runtime ships with Windows 11).
 
