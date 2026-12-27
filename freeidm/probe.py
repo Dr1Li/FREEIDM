@@ -26,7 +26,7 @@ FILE_EXTS = {
     ".txt", ".csv", ".json", ".xml", ".srt", ".bin", ".dat",
 }
 
-QUALITY_LADDER = [144, 240, 360, 480, 720, 1080, 1440, 2160, 4320]
+QUALITY_LADDER = [144, 240, 360, 480, 540, 720, 1080, 1440, 2160, 4320]
 TIMEOUT = 20
 
 # Why the most recent direct-file inspection failed, for error messages.
@@ -160,12 +160,81 @@ def ytdlp_json(url: str, flat_playlist: bool = True, cookies_browser: str = "",
         raise ProbeError("yt-dlp returned unreadable metadata") from exc
 
 
+# --------------------------------------------------------------------------
+# error messages worth reading
+# --------------------------------------------------------------------------
+
+# yt-dlp writes for people at a terminal, so its advice names command-line
+# flags: "use --cookies-from-browser". In a window that is a dead end -- the
+# setting exists, under a different name, and nothing connects the two. Each
+# rule below rewrites one of those into the thing to actually click.
+_FRIENDLY: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"cookies[- ]from[- ]browser|without being logged[- ]in|"
+                r"login required|requires authentication|empty media response|"
+                r"Sign in to confirm (you'?re|that you are) not a bot|"
+                r"confirm your age|age[- ]restricted", re.I),
+     "Only signed-in accounts can see this. Settings > Use cookies from "
+     "browser > pick a browser you are signed into."),
+
+    (re.compile(r"Unexpected response from webpage request|"
+                r"Confirm you are on the latest version|"
+                r"unable to extract .*(player|initial data|sigi)", re.I),
+     "The site changed and the extractor is behind. Settings > Update now."),
+
+    (re.compile(r"\bprivate (video|account)\b|is private", re.I),
+     "That post is private."),
+
+    (re.compile(r"video unavailable|has been removed|no longer available|"
+                r"account .*(suspended|deactivated)|Page not found", re.I),
+     "That post is gone - deleted, or the account is no longer public."),
+
+    (re.compile(r"No video (could be found|found)", re.I),
+     "No video in that post. If it needs a sign-in, set Use cookies from "
+     "browser in Settings."),
+
+    (re.compile(r"Too Many Requests|HTTP Error 429", re.I),
+     "The site is rate-limiting you. Wait a few minutes - FREEIDM keeps "
+     "retrying on its own."),
+]
+
+
+def friendly_error(msg: str) -> str:
+    """Turn a yt-dlp message into one that names a control in this app.
+
+    The original is kept on the end, because the rewrite is a guess about
+    intent and the raw text is what anyone would paste into a bug report.
+    """
+    if not msg:
+        return msg
+    for pattern, advice in _FRIENDLY:
+        if pattern.search(msg):
+            raw = re.sub(r"\s+", " ", msg).strip()
+            raw = re.sub(r"^\[[^\]]+\]\s*[\w.-]*:?\s*", "", raw)
+            return f"{advice}  ({raw[:70]})" if raw else advice
+    return msg
+
+
 def _fmt_size(fmt: dict[str, Any]) -> tuple[int | None, bool]:
     if fmt.get("filesize"):
         return int(fmt["filesize"]), False
     if fmt.get("filesize_approx"):
         return int(fmt["filesize_approx"]), True
     return None, True
+
+
+def _quality_axis(fmt: dict[str, Any]) -> tuple[int | None, bool]:
+    """The number a person would call this format's quality, plus orientation.
+
+    yt-dlp reports `height` literally, so a 1080x1920 phone video looks like
+    "1920p" and a TikTok 540p looks like "1024p". Vertical video is universally
+    labelled by its SHORT side, so use that -- and remember which axis it came
+    from, because yt-dlp's own format filters have to be told the same thing or
+    they will exclude the very stream the rung was built from.
+    """
+    w, h = fmt.get("width"), fmt.get("height")
+    if w and h:
+        return min(w, h), h > w
+    return h, False
 
 
 def build_formats(info: dict[str, Any]) -> list[Format]:
@@ -190,9 +259,12 @@ def build_formats(info: dict[str, Any]) -> list[Format]:
     # --- video rungs -------------------------------------------------------
     by_height: dict[int, dict[str, Any]] = {}
     for f in raw:
-        if not is_video(f) or not f.get("height"):
+        if not is_video(f):
             continue
-        h = min(QUALITY_LADDER, key=lambda q: abs(q - f["height"]))
+        quality, portrait = _quality_axis(f)
+        if not quality:
+            continue
+        h = min(QUALITY_LADDER, key=lambda q: abs(q - quality))
         prev = by_height.get(h)
         # Prefer https progressive/DASH over HLS, then prefer smaller files
         # at equal quality (AV1/VP9 beat H.264 on size).
@@ -201,7 +273,7 @@ def build_formats(info: dict[str, Any]) -> list[Format]:
             _fmt_size(f)[0] or 1 << 60,
         )
         if prev is None or score < prev["_score"]:
-            by_height[h] = {**f, "_score": score}
+            by_height[h] = {**f, "_score": score, "_portrait": portrait}
 
     for h in sorted(by_height):
         f = by_height[h]
@@ -210,15 +282,26 @@ def build_formats(info: dict[str, Any]) -> list[Format]:
         total = (vsize or 0) + (audio_size or 0 if needs_audio else 0) or None
         fps = int(f["fps"]) if f.get("fps") else None
         label = f"{h}p" + (f"{fps}" if fps and fps > 30 else "")
-        selector = f"bv*[height<={h}]+ba/b[height<={h}]" if needs_audio else f["format_id"]
+        axis = "width" if f.get("_portrait") else "height"
+        selector = (f"bv*[{axis}<={h}]+ba/b[{axis}<={h}]"
+                    if needs_audio else f["format_id"])
+        # A progressive stream is handed over untouched, so report the
+        # container it actually arrives in, not the merge target.
+        ext = ("mp4" if h <= 1080 else "mkv") if needs_audio else (f.get("ext") or "mp4")
         out.append(Format(
-            id=selector, label=label, ext="mp4" if h <= 1080 else "mkv",
+            id=selector, label=label, ext=ext,
             kind="video", height=h, fps=fps,
             vcodec=(f.get("vcodec") or "").split(".")[0],
             acodec=(best_audio or {}).get("acodec") if needs_audio else f.get("acodec"),
             filesize=total, estimated=approx,
             note="video+audio merge" if needs_audio else "progressive",
         ))
+
+    # Some posts (TikTok slideshows, a few CDNs) report no dimensions on any
+    # stream. Offer the best one rather than no video option at all.
+    if not out and any(is_video(f) for f in raw):
+        out.append(Format(id="bv*+ba/b", label="Best", ext="mp4", kind="video",
+                          note="only stream on offer"))
 
     # --- audio rung --------------------------------------------------------
     if best_audio:

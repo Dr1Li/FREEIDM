@@ -134,7 +134,10 @@ input[type=number]{width:92px; font-variant-numeric:tabular-nums}
 .tag.media{background:rgba(79,140,255,.16); color:#9dc0ff}
 .tag.audio{background:rgba(62,207,142,.14); color:#7fe0b4}
 .card-err{color:#ff9aa2; font-size:11.5px; -webkit-user-select:text; user-select:text;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  /* two lines, so the part that says what to do is never the part cut off.
+     The untouched message is still on the title tooltip. */
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+  overflow:hidden; line-height:1.35}
 .bar{height:4px; background:var(--bg-4); border-radius:3px; overflow:hidden; margin:6px 0 5px}
 .bar i{display:block; height:100%; background:var(--accent); border-radius:3px; transition:width .3s}
 .bar.indet i{width:35% !important; animation:slide 1.1s ease-in-out infinite}
@@ -215,6 +218,8 @@ input[type=number]{width:92px; font-variant-numeric:tabular-nums}
 .row-field select{height:32px; border-radius:8px}
 .row-field input[type=checkbox]{width:17px; height:17px; accent-color:var(--accent); cursor:pointer}
 .path-row input{width:250px}
+/* explanatory note under a setting, indented to the label column */
+.set-hint{margin:-2px 0 6px; max-width:430px; line-height:1.45}
 
 /* ── selection, context menu, drop target ───────────────── */
 .card{cursor:default}

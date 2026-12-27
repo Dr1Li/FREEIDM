@@ -22,8 +22,8 @@ A YouTube video, a song, or a plain file. One box, one button.
 Two engines behind one box. Paste anything; FREEIDM decides which to use.
 
 - **Media links** go to [yt-dlp](https://github.com/yt-dlp/yt-dlp) — around 1,800 sites
-  including YouTube, X, TikTok, Reddit, Vimeo, SoundCloud and Twitch. Its generic
-  extractor also finds video embedded in ordinary web pages.
+  including YouTube, TikTok, X, Instagram, Facebook, Reddit, Vimeo, SoundCloud and
+  Twitch. Its generic extractor also finds video embedded in ordinary web pages.
 - **Direct file links** go to a built-in **segmented downloader**: parallel HTTP range
   requests, with chunk-level state written beside the file so a paused or crashed
   transfer resumes from the exact byte it stopped at.
@@ -85,6 +85,10 @@ winget install Gyan.FFmpeg
 
 > **Windows SmartScreen** will warn about an unsigned executable. That is expected for
 > any unsigned app; choose *More info → Run anyway*, or build it yourself from source.
+>
+> **The very first launch can be slow,** and may even be killed before the window
+> settles, while Defender scans a 21 MB executable it has never seen. Start it again
+> and it comes up normally; later launches are unaffected.
 
 **Requirements:** Windows 10 or 11 (the WebView2 runtime ships with Windows 11).
 
@@ -151,6 +155,21 @@ The icons are generated from `FREEIDM_Icon.jpeg` by `dev/make_icon.py`. It crops
 off its backdrop, applies a rounded alpha mask, and builds a multi-resolution `.ico` that
 drops the wordmark at 64 px and below, where it is an unreadable smudge.
 
+## Social media and signed-in posts
+
+Anything public works with no setup: TikTok, X, Instagram reels, Facebook videos,
+YouTube and Shorts. Vertical video is measured by its short side, the way the sites
+themselves label it, so a 1080×1920 clip is offered as 1080p rather than 1920p.
+Instagram carousels arrive as a playlist, one entry per item.
+
+Posts that only signed-in accounts can see are a different matter, and on Facebook
+that is most of them. For those, open **Settings → Use cookies from browser** and
+pick a browser you are already signed into; FREEIDM then borrows that session.
+Nothing is sent anywhere — yt-dlp reads the browser's own cookie store locally.
+
+TikTok videos come down **without the watermark**. The watermarked copy is a separate
+stream that FREEIDM deliberately skips.
+
 ## Troubleshooting
 
 **`HTTP Error 403: Forbidden` or `429: Too Many Requests`**
@@ -164,6 +183,23 @@ re-extracting fresh URLs each time. If it persists:
 2. Wait a few minutes.
 3. Lower *Connections per download*. Media downloads are already capped at 4 parallel
    fragments regardless, because streaming sites return 403s when hit too hard.
+
+**`Unexpected response from webpage request`**
+
+A site changed its internals and the extractor you have hasn't caught up. Nothing is
+wrong with the link. Go to Settings → *Update now* and try again — extractor fixes for
+TikTok, Instagram and the like often land within days of a site changing.
+
+*Update now* handles both kinds of yt-dlp install, the standalone binary and a pip
+one. If it still cannot write the update, do it yourself:
+
+```
+pip install -U yt-dlp
+```
+
+**Vertical video is labelled oddly.** It shouldn't be. TikTok, Reels and Shorts are
+measured by their short side, the way the sites themselves label them, so a 1080×1920
+clip is offered as 1080p and not 1920p. If you see otherwise, please open an issue.
 
 **A download failed on subtitles.** It shouldn't — a subtitle error is retried once with
 subtitles off, so a missing caption track can't cost you the video. Please open an issue.

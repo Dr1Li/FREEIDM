@@ -94,7 +94,7 @@ class MediaDownloader:
         # MP4 can't reliably carry VP9/AV1 for older players; switch to MKV
         # above 1080p where those codecs are the only option.
         height = 0
-        m = re.search(r"height<=(\d+)", dl.format_id or "")
+        m = re.search(r"(?:height|width)<=(\d+)", dl.format_id or "")
         if m:
             height = int(m.group(1))
         container = s.get("merge_format", "mp4")
@@ -114,6 +114,7 @@ class MediaDownloader:
             "--print-to-file", "after_move:filepath", str(print_file),
             "--paths", str(self.dest_dir),
             "-o", s.get("filename_template"),
+            "--trim-filenames", str(max(40, int(s.get("trim_filenames", 120)))),
             "--retries", str(s.get("retries", 10)),
             "--fragment-retries", str(s.get("retries", 10)),
             "--extractor-retries", "5",

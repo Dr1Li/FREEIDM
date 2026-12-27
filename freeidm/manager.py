@@ -12,7 +12,7 @@ from . import media as media_mod
 from .direct import DirectDownloader, safe_filename
 from .media import MediaDownloader
 from .models import Download, Kind, Status
-from .probe import ProbeError, probe
+from .probe import ProbeError, probe, friendly_error
 from .ratelimit import RateLimiter
 from .settings import Settings
 
@@ -269,6 +269,11 @@ class Manager:
             dl.finished_at = time.time()
             dl.speed = 0.0
             dl.eta = None
+            # A finished download carries no error. The engines use this field
+            # for progress notes while they retry ("retrying without
+            # subtitles"), and a note from an attempt that was later recovered
+            # must not be left sitting on a download that actually succeeded.
+            dl.error = ""
             if self.on_complete:
                 try:
                     self.on_complete(dl)
@@ -283,10 +288,14 @@ class Manager:
             dl.speed = 0.0
         except ProbeError as exc:
             dl.status = Status.FAILED
-            dl.error = str(exc)
+            dl.error = friendly_error(str(exc))[:400]
         except Exception as exc:
             dl.status = Status.FAILED
-            dl.error = f"{type(exc).__name__}: {exc}"[:400]
+            raw = str(exc)
+            msg = friendly_error(raw)
+            # Keep the exception class when nothing was rewritten: for an
+            # unexpected failure it is often the only clue in the message.
+            dl.error = (msg if msg != raw else f"{type(exc).__name__}: {raw}")[:400]
         finally:
             with self._lock:
                 self.engines.pop(dl.id, None)

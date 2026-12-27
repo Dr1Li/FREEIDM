@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -13,7 +15,7 @@ import webview
 from .clipboard import ClipboardWatcher, write_clipboard
 from .manager import Manager
 from .models import Status
-from .probe import ProbeError
+from .probe import ProbeError, friendly_error
 from .settings import Settings
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -57,14 +59,14 @@ class Api:
         try:
             return self.manager.probe_url(url)
         except ProbeError as exc:
-            raise ValueError(str(exc)) from None
+            raise ValueError(friendly_error(str(exc))) from None
 
     def quick_add(self, url: str, quality: str | None = None,
                   audio_only: bool = False) -> dict[str, Any]:
         try:
             return self.manager.add_url(url, quality, audio_only)
         except ProbeError as exc:
-            raise ValueError(str(exc)) from None
+            raise ValueError(friendly_error(str(exc))) from None
 
     def add(self, info: dict[str, Any], format_id: str | None = None,
             format_label: str = "", audio_only: bool = False) -> dict[str, Any]:
@@ -188,18 +190,78 @@ class Api:
             return False
         return True
 
+    def _run(self, cmd: list[str], timeout: int = 300) -> str:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                           encoding="utf-8", errors="replace",
+                           creationflags=NO_WINDOW)
+        return ((p.stdout or "") + "\n" + (p.stderr or "")).strip()
+
+    @staticmethod
+    def _pip_for_ytdlp() -> list[str] | None:
+        """The interpreter that owns the yt-dlp on PATH, as a pip command.
+
+        A pip-installed yt-dlp sits in <prefix>/Scripts (or <prefix>/bin), so
+        its owning python is one directory up. Falls back to our own
+        interpreter, which is no use when frozen -- hence the exists() check.
+        """
+        exe = shutil.which("yt-dlp")
+        candidates: list[Path] = []
+        if exe:
+            scripts = Path(exe).resolve().parent
+            candidates += [scripts.parent / "python.exe",
+                           scripts.parent / "bin" / "python",
+                           scripts / "python.exe"]
+        if not getattr(sys, "frozen", False):
+            candidates.append(Path(sys.executable))
+        for c in candidates:
+            if c.exists():
+                return [str(c), "-m", "pip"]
+        return None
+
     def update_ytdlp(self) -> str:
+        """Update yt-dlp however it was installed.
+
+        `yt-dlp -U` only updates the standalone binary; on a pip install it
+        refuses and tells you to use pip instead. Since this button is what
+        people reach for when a site's extractor has broken, it has to handle
+        both -- an extractor fix is useless if the updater declines to apply it.
+        """
         try:
-            p = subprocess.run(["yt-dlp", "-U"], capture_output=True, text=True,
-                               timeout=180, encoding="utf-8", errors="replace",
-                               creationflags=NO_WINDOW)
-            out = (p.stdout or p.stderr or "").strip().splitlines()
-            msg = next((l for l in reversed(out) if l.strip()), "")
-            return msg[:160] or "Up to date"
+            before = self._run(["yt-dlp", "--version"], timeout=60).splitlines()[-1].strip()
         except FileNotFoundError:
             return "yt-dlp not found on PATH"
+        except (subprocess.TimeoutExpired, IndexError):
+            before = ""
+
+        try:
+            out = self._run(["yt-dlp", "-U"], timeout=300)
         except subprocess.TimeoutExpired:
             return "Update timed out"
+        except FileNotFoundError:
+            return "yt-dlp not found on PATH"
+
+        if re.search(r"\bpip\b|wheel from PyPi|not supported", out, re.I):
+            pip = self._pip_for_ytdlp()
+            if pip is None:
+                return "Installed via pip - run: pip install -U yt-dlp"
+            try:
+                out = self._run(pip + ["install", "--upgrade", "yt-dlp"], timeout=300)
+            except subprocess.TimeoutExpired:
+                return "Update timed out"
+            except OSError:
+                return "Installed via pip - run: pip install -U yt-dlp"
+
+        try:
+            after = self._run(["yt-dlp", "--version"], timeout=60).splitlines()[-1].strip()
+        except (subprocess.TimeoutExpired, FileNotFoundError, IndexError):
+            after = ""
+
+        if after and before and after != before:
+            return f"Updated to {after}"
+        if after:
+            return f"Already on the latest version ({after})"
+        line = next((l for l in reversed(out.splitlines()) if l.strip()), "")
+        return line[:160] or "Up to date"
 
     # -- lifecycle ---------------------------------------------------------
     def shutdown(self) -> None:

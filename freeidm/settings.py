@@ -14,6 +14,10 @@ DEFAULTS: dict[str, Any] = {
     "download_dir": str(Path.home() / "Downloads" / APP_NAME),
     "categorize": True,                 # sort into Video/ Audio/ Archives/ Documents/
     "filename_template": "%(title)s [%(id)s].%(ext)s",
+    # Windows still caps most paths at 260 characters. TikTok and Shorts
+    # captions routinely run past 200, so trim the name rather than let the
+    # whole download fail at the last moment on a long title.
+    "trim_filenames": 120,
 
     # engine
     "max_concurrent": 3,
