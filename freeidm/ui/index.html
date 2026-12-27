@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FREEIDM</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><img class="brand-mark" src="favicon.png" alt=""> FREE<b>IDM</b></div>
+  <div class="stats">
+    <span id="stat-speed" class="stat-speed">—</span>
+    <span class="stat-sep"></span>
+    <span id="stat-counts" class="stat-counts">idle</span>
+  </div>
+  <div class="topbar-actions">
+    <button id="btn-settings" class="icon-btn" title="Settings">⚙</button>
+  </div>
+</header>
+
+<section class="addbar">
+  <div class="input-wrap">
+    <input id="url" type="text" spellcheck="false" autocomplete="off"
+           placeholder="Paste any link — video, audio, or a direct file">
+    <button id="btn-clear" class="clear-btn" title="Clear">✕</button>
+  </div>
+  <select id="quick-quality" title="Default quality">
+    <option value="2160">4K</option>
+    <option value="1440">1440p</option>
+    <option value="1080" selected>1080p</option>
+    <option value="720">720p</option>
+    <option value="480">480p</option>
+    <option value="360">360p</option>
+    <option value="240">240p</option>
+    <option value="audio">MP3</option>
+  </select>
+  <button id="btn-quick" class="btn btn-primary" title="Download with these defaults">Download</button>
+  <button id="btn-fetch" class="btn btn-ghost" title="Show all available formats">Choose…</button>
+</section>
+
+<div id="banner" class="banner hidden"></div>
+
+<div id="clip" class="clip-toast hidden">
+  <span class="clip-icon">🔗</span>
+  <div class="clip-body">
+    <div class="clip-label">Link copied</div>
+    <div id="clip-url" class="clip-url"></div>
+  </div>
+  <button id="clip-add" class="btn btn-small btn-primary">Download</button>
+  <button id="clip-dismiss" class="icon-btn" title="Dismiss">✕</button>
+</div>
+
+<main id="list" class="list"></main>
+
+<div id="ctx" class="ctx hidden"></div>
+<div id="dropzone" class="dropzone hidden"><div>Drop a link to download</div></div>
+
+<div id="empty" class="empty">
+  <img class="empty-mark" src="favicon.png" alt="">
+  <p>Nothing queued yet.</p>
+  <span>Paste a link above, or copy one anywhere and FREEIDM will offer to grab it.</span>
+</div>
+
+<footer class="bottombar">
+  <button id="btn-clear-done" class="btn btn-ghost btn-small">Clear finished</button>
+  <button id="btn-retry-all" class="btn btn-ghost btn-small hidden">Retry all failed</button>
+  <div class="spacer"></div>
+  <label class="limit-label">
+    Limit
+    <input id="limit" type="number" min="0" step="128" value="0" title="KB/s, 0 = unlimited">
+    <span>KB/s</span>
+  </label>
+</footer>
+
+<!-- ───────────────────────── format picker ───────────────────────── -->
+<div id="picker" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <img id="pick-thumb" class="pick-thumb" alt="">
+      <div class="pick-meta">
+        <h2 id="pick-title">—</h2>
+        <div id="pick-sub" class="pick-sub"></div>
+      </div>
+      <button id="pick-close" class="icon-btn">✕</button>
+    </div>
+    <div id="pick-formats" class="pick-formats"></div>
+    <div class="modal-foot">
+      <span id="pick-hint" class="hint"></span>
+      <div class="spacer"></div>
+      <button id="pick-cancel" class="btn btn-ghost">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── playlist picker ─────────────────────── -->
+<div id="plist" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div class="pick-meta">
+        <h2 id="plist-title">Playlist</h2>
+        <div id="plist-sub" class="pick-sub"></div>
+      </div>
+      <button id="plist-close" class="icon-btn">✕</button>
+    </div>
+    <div class="plist-tools">
+      <button id="plist-all" class="btn btn-small btn-ghost">Select all</button>
+      <button id="plist-none" class="btn btn-small btn-ghost">None</button>
+      <select id="plist-quality">
+        <option value="2160">4K</option><option value="1440">1440p</option>
+        <option value="1080" selected>1080p</option><option value="720">720p</option>
+        <option value="480">480p</option><option value="360">360p</option>
+        <option value="audio">MP3</option>
+      </select>
+    </div>
+    <div id="plist-items" class="plist-items"></div>
+    <div class="modal-foot">
+      <span id="plist-count" class="hint"></span>
+      <div class="spacer"></div>
+      <button id="plist-cancel" class="btn btn-ghost">Cancel</button>
+      <button id="plist-add" class="btn btn-primary">Add selected</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── settings ────────────────────────────── -->
+<div id="settings" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div class="pick-meta"><h2>Settings</h2></div>
+      <button id="set-close" class="icon-btn">✕</button>
+    </div>
+    <div class="settings-body">
+      <div class="set-group"><h3>Files</h3>
+        <label class="row"><span>Save to</span>
+          <span class="row-field path-row">
+            <input id="s-dir" type="text" readonly>
+            <button id="s-browse" class="btn btn-small btn-ghost">Browse</button>
+          </span></label>
+        <label class="row"><span>Sort into type folders</span>
+          <span class="row-field"><input id="s-categorize" type="checkbox"></span></label>
+        <label class="row"><span>Filename template</span>
+          <span class="row-field"><input id="s-template" type="text"></span></label>
+      </div>
+
+      <div class="set-group"><h3>Engine</h3>
+        <label class="row"><span>Simultaneous downloads</span>
+          <span class="row-field"><input id="s-concurrent" type="number" min="1" max="10"></span></label>
+        <label class="row"><span>Connections per download</span>
+          <span class="row-field"><input id="s-connections" type="number" min="1" max="32"></span></label>
+        <label class="row"><span>Retries</span>
+          <span class="row-field"><input id="s-retries" type="number" min="0" max="50"></span></label>
+      </div>
+
+      <div class="set-group"><h3>Media</h3>
+        <label class="row"><span>Default quality</span>
+          <span class="row-field"><select id="s-quality">
+            <option value="2160">4K</option><option value="1440">1440p</option>
+            <option value="1080">1080p</option><option value="720">720p</option>
+            <option value="480">480p</option><option value="360">360p</option>
+            <option value="best">Best available</option>
+          </select></span></label>
+        <label class="row"><span>Audio format</span>
+          <span class="row-field"><select id="s-audiofmt">
+            <option value="mp3">MP3</option><option value="m4a">M4A</option>
+            <option value="flac">FLAC</option><option value="opus">Opus</option>
+            <option value="wav">WAV</option>
+          </select></span></label>
+        <label class="row"><span>Remove sponsor segments</span>
+          <span class="row-field"><input id="s-sponsor" type="checkbox"></span></label>
+        <label class="row"><span>Download subtitles</span>
+          <span class="row-field"><input id="s-subs" type="checkbox"></span></label>
+        <label class="row"><span>Subtitle languages</span>
+          <span class="row-field"><input id="s-sublangs" type="text" placeholder="en,ar"></span></label>
+        <label class="row"><span>Embed metadata &amp; cover art</span>
+          <span class="row-field"><input id="s-meta" type="checkbox"></span></label>
+        <label class="row"><span>Embed chapters</span>
+          <span class="row-field"><input id="s-chapters" type="checkbox"></span></label>
+      </div>
+
+      <div class="set-group"><h3>Behaviour</h3>
+        <label class="row"><span>Watch clipboard for links</span>
+          <span class="row-field"><input id="s-clip" type="checkbox"></span></label>
+        <label class="row"><span>Closing the window keeps it in the tray</span>
+          <span class="row-field"><input id="s-tray" type="checkbox"></span></label>
+        <label class="row"><span>Notify when a download finishes</span>
+          <span class="row-field"><input id="s-notify" type="checkbox"></span></label>
+        <label class="row"><span>Use cookies from browser</span>
+          <span class="row-field"><select id="s-cookies">
+            <option value="">Don't use cookies</option>
+            <option value="chrome">Chrome</option><option value="edge">Edge</option>
+            <option value="firefox">Firefox</option><option value="brave">Brave</option>
+          </select></span></label>
+        <label class="row"><span>Proxy</span>
+          <span class="row-field"><input id="s-proxy" type="text" placeholder="http://host:port"></span></label>
+      </div>
+
+      <div class="set-group"><h3>Maintenance</h3>
+        <div class="row"><span>yt-dlp extractors</span>
+          <span class="row-field">
+            <button id="s-update" class="btn btn-small btn-ghost">Update now</button>
+            <span id="s-update-msg" class="hint"></span>
+          </span></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <div class="spacer"></div>
+      <button id="set-cancel" class="btn btn-ghost">Cancel</button>
+      <button id="set-save" class="btn btn-primary">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

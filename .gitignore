@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+freeidm/ui/_preview.html
+freeidm/ui/_dev.html
+assets/_preview_sheet.png
+build/
+dist/
+*.spec
+data/
